@@ -1,40 +1,60 @@
 "use client";
 import { createContext, useContext, useEffect, useState } from "react";
+import products from "@/data/products.json";
 
-type CartItem = { productId: string; quantity: number; };
+type CartItem = { productId: string; quantity: number };
+
 type CartContextType = {
-  items: CartItem[];
-  addToCart: (productId: string) => void;
+  cart: CartItem[];
+  addToCart: (id: string) => void;
+  cartCount: number;
+  subtotalInPaise: number;
 };
 
 const CartContext = createContext<CartContextType | null>(null);
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [cart, setCart] = useState<CartItem[]>([]);
 
+  // Load on first time - fixes F5 checklist
   useEffect(() => {
     const saved = localStorage.getItem("cart");
-    if (saved) setItems(JSON.parse(saved));
+    if (saved) {
+      try { setCart(JSON.parse(saved)); } catch {}
+    }
   }, []);
 
+  // Save every time cart changes
   useEffect(() => {
-    localStorage.setItem("cart", JSON.stringify(items));
-  }, [items]);
+    localStorage.setItem("cart", JSON.stringify(cart));
+  }, [cart]);
 
-  const addToCart = (productId: string) => {
-    setItems(prev => {
-      const exists = prev.find(i => i.productId === productId);
-      if (exists) return prev.map(i => i.productId === productId ? {...i, quantity: i.quantity + 1} : i);
-      return [...prev, { productId, quantity: 1 }];
+  const addToCart = (id: string) => {
+    setCart(prev => {
+      const found = prev.find(i => i.productId === id);
+      if (found) {
+        return prev.map(i => i.productId === id ? { ...i, quantity: i.quantity + 1 } : i);
+      }
+      return [...prev, { productId: id, quantity: 1 }];
     });
-    alert("Added to cart!");
   };
 
-  return <CartContext.Provider value={{ items, addToCart }}>{children}</CartContext.Provider>;
+  const cartCount = cart.reduce((sum, item) => sum + item.quantity, 0);
+
+  const subtotalInPaise = cart.reduce((sum, item) => {
+    const prod = (products as any[]).find(p => p.id === item.productId);
+    return sum + (prod ? prod.priceInPaise * item.quantity : 0);
+  }, 0);
+
+  return (
+    <CartContext.Provider value={{ cart, addToCart, cartCount, subtotalInPaise }}>
+      {children}
+    </CartContext.Provider>
+  );
 }
 
-export function useCart() {
+export const useCart = () => {
   const ctx = useContext(CartContext);
   if (!ctx) throw new Error("useCart must be inside CartProvider");
   return ctx;
-}
+};
